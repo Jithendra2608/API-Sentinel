@@ -6,6 +6,9 @@ import dotenv from 'dotenv';
 import morgan from 'morgan';
 
 import projectRoutes from './routes/projectRoutes.js';
+import apiServiceRoutes from './routes/apiServiceRoutes.js';
+import healthCheckRoutes from './routes/healthCheckRoutes.js';
+
 dotenv.config();
 
 const app = express();
@@ -15,6 +18,10 @@ app.use(helmet());
 app.use(morgan('dev'));
 // Project routes
 app.use('/api/projects', projectRoutes);
+//apiServiceService routes
+app.use('/api/services', apiServiceRoutes);
+// Health Check routes - manually trigger health checks for registered APIs
+app.use('/api/services', healthCheckRoutes);
 
 app.get('/health', (req, res) => {
   res.status(200).json({

@@ -1,66 +1,48 @@
-import { randomUUID } from 'node:crypto';
 
-// Temporary storage for projects
-const projects = [];
+import prisma from '../config/prisma.js';
 
 // Create a new project
-export const createProject = ({ name, description }) => {
-  const now = new Date();
-
-  const project = {
-    id: randomUUID(),
-    name,
-    description: description ?? null,
-    createdAt: now,
-    updatedAt: now
-  };
-
-  projects.push(project);
-
-  return project;
+export const createProject = async ({ name, description }) => {
+  return await prisma.project.create({
+    data: {
+      name,
+      description
+    }
+  });
 };
+
 // Get all projects
-export const getAllProjects = () => {
-  return projects;
+export const getAllProjects = async () => {
+  return await prisma.project.findMany({
+    orderBy: {
+      createdAt: 'desc'
+    }
+  });
 };
 
 // Get a project by ID
-export const getProjectById = (id) => {
-  return projects.find((project) => project.id === id) || null;
+export const getProjectById = async (id) => {
+  return await prisma.project.findUnique({
+    where: { id }
+  });
 };
 
 // Update a project
-export const updateProject = (id, { name, description }) => {
-  const project = getProjectById(id);
+export const updateProject = async (id, { name, description }) => {
+  const data = {};
 
-  if (!project) {
-    return null;
-  }
+  if (name !== undefined) data.name = name;
+  if (description !== undefined) data.description = description;
 
-  if (name !== undefined) {
-    project.name = name;
-  }
-
-  if (description !== undefined) {
-    project.description = description;
-  }
-
-  project.updatedAt = new Date();
-
-  return project;
+  return await prisma.project.update({
+    where: { id },
+    data
+  });
 };
 
 // Delete a project
-export const deleteProject = (id) => {
-  const projectIndex = projects.findIndex(
-    (project) => project.id === id
-  );
-
-  if (projectIndex === -1) {
-    return null;
-  }
-
-  const [deletedProject] = projects.splice(projectIndex, 1);
-
-  return deletedProject;
+export const deleteProject = async (id) => {
+  return await prisma.project.delete({
+    where: { id }
+  });
 };
