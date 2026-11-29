@@ -1,79 +1,71 @@
-
 import axios from 'axios';
 import prisma from '../config/prisma.js';
+import { handleCheckIncident } from './incidentService.js';
 
 // Run a health check for a registered API service
-export const runHealthCheck = async (apiServiceId) => {
-
-  // Get the API service details using its ID
+async function runHealthCheck(apiServiceId) {
   const apiService = await prisma.apiService.findUnique({
-    where: {
-      id: apiServiceId
-    }
+    where: { id: apiServiceId },
   });
 
-  // Check whether the API service exists
   if (!apiService) {
-    throw new Error('API service not found');
+    const err = new Error('API service not found');
+    err.statusCode = 404;
+    throw err;
   }
 
-  // Construct the complete health check URL
   const healthUrl = `${apiService.baseUrl}${apiService.healthPath}`;
-
-  // Record the start time before sending the request
   const startTime = Date.now();
 
   try {
-    // Send an HTTP request to the registered API
     const response = await axios({
       method: apiService.httpMethod,
       url: healthUrl,
       timeout: apiService.timeoutMs,
-      validateStatus: () => true
+      validateStatus: () => true,
     });
 
-    // Calculate the API response time in milliseconds
     const responseTimeMs = Date.now() - startTime;
+    const status = response.status === apiService.expectedStatus ? 'SUCCESS' : 'FAILURE';
 
-    // Compare the actual status code with the expected status code
-    const status = response.status === apiService.expectedStatus
-      ? 'SUCCESS'
-      : 'FAILURE';
-
-    // Save the health check result in the ApiCheck table
     const check = await prisma.apiCheck.create({
       data: {
         apiServiceId: apiService.id,
         status,
         statusCode: response.status,
-        responseTimeMs
-      }
+        responseTimeMs,
+      },
     });
 
+    await handleCheckIncident(apiService, check);
     return check;
-
   } catch (error) {
-
-    // Calculate the time taken before the request failed
     const responseTimeMs = Date.now() - startTime;
-
-    // Identify whether the request failed because of a timeout
     const status =
-      error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
-        ? 'TIMEOUT'
-        : 'FAILURE';
+      error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT' ? 'TIMEOUT' : 'FAILURE';
 
-    // Save the failed health check result in the ApiCheck table
     const check = await prisma.apiCheck.create({
       data: {
         apiServiceId: apiService.id,
         status,
         statusCode: error.response?.status ?? null,
         responseTimeMs,
-        errorMessage: error.message
-      }
+        errorMessage: error.message,
+      },
     });
 
+    await handleCheckIncident(apiService, check);
     return check;
   }
-};
+}
+
+// Get recent health checks for an API service
+async function getHealthChecksByService(apiServiceId, limit = 20) {
+  return await prisma.apiCheck.findMany({
+    where: { apiServiceId },
+    orderBy: { checkedAt: 'desc' },
+    take: limit,
+  });
+}
+
+export { runHealthCheck, getHealthChecksByService };

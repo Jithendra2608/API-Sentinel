@@ -1,21 +1,18 @@
-
 import express from 'express';
-
 import {
   createApiServiceController,
   getApiServicesByProjectController,
-  getApiServiceByIdController
+  getApiServiceByIdController,
+  updateApiServiceController,
+  deleteApiServiceController,
 } from '../controllers/apiServiceController.js';
 
 const router = express.Router();
 
-// Register a new API service
 router.post('/', createApiServiceController);
-
-// Get all API services belonging to a project
 router.get('/project/:projectId', getApiServicesByProjectController);
-
-// Get one API service by ID
 router.get('/:id', getApiServiceByIdController);
+router.put('/:id', updateApiServiceController);
+router.delete('/:id', deleteApiServiceController);
 
 export default router;

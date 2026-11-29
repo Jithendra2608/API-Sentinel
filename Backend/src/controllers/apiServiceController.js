@@ -1,12 +1,12 @@
-
 import {
   createApiService,
   getApiServicesByProject,
-  getApiServiceById
+  getApiServiceById,
+  updateApiService,
+  deleteApiService,
 } from '../services/apiServiceService.js';
 
-// Register a new API service
-export const createApiServiceController = async (req, res, next) => {
+async function createApiServiceController(req, res, next) {
   try {
     const {
       projectId,
@@ -17,12 +17,12 @@ export const createApiServiceController = async (req, res, next) => {
       httpMethod,
       expectedStatus,
       checkIntervalSec,
-      timeoutMs
+      timeoutMs,
     } = req.body;
 
     if (!projectId || !name || !baseUrl) {
       return res.status(400).json({
-        message: 'projectId, name and baseUrl are required'
+        message: 'projectId, name and baseUrl are required',
       });
     }
 
@@ -35,52 +35,84 @@ export const createApiServiceController = async (req, res, next) => {
       httpMethod,
       expectedStatus,
       checkIntervalSec,
-      timeoutMs
+      timeoutMs,
     });
 
     res.status(201).json({
       message: 'API service registered successfully',
-      data: apiService
+      data: apiService,
     });
   } catch (error) {
     next(error);
   }
-};
+}
 
-// Get all API services for a project
-export const getApiServicesByProjectController = async (req, res, next) => {
+async function getApiServicesByProjectController(req, res, next) {
   try {
     const { projectId } = req.params;
-
     const apiServices = await getApiServicesByProject(projectId);
 
     res.status(200).json({
       message: 'API services retrieved successfully',
-      data: apiServices
+      data: apiServices,
     });
   } catch (error) {
     next(error);
   }
-};
+}
 
-// Get one API service
-export const getApiServiceByIdController = async (req, res, next) => {
+async function getApiServiceByIdController(req, res, next) {
   try {
     const { id } = req.params;
-
     const apiService = await getApiServiceById(id);
 
     if (!apiService) {
       return res.status(404).json({
-        message: 'API service not found'
+        message: 'API service not found',
       });
     }
 
     res.status(200).json({
       message: 'API service retrieved successfully',
-      data: apiService
+      data: apiService,
     });
   } catch (error) {
     next(error);
   }
+}
+
+async function updateApiServiceController(req, res, next) {
+  try {
+    const { id } = req.params;
+    const updated = await updateApiService(id, req.body);
+
+    res.status(200).json({
+      message: 'API service updated successfully',
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function deleteApiServiceController(req, res, next) {
+  try {
+    const { id } = req.params;
+    const deleted = await deleteApiService(id);
+
+    res.status(200).json({
+      message: 'API service deleted successfully',
+      data: deleted,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export {
+  createApiServiceController,
+  getApiServicesByProjectController,
+  getApiServiceByIdController,
+  updateApiServiceController,
+  deleteApiServiceController,
 };
