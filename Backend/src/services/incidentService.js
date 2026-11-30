@@ -41,12 +41,12 @@ async function updateIncidentStatus(id, status) {
   }
 
   return await prisma.incident.update({
-    where: { id },
-    data: {
-      status,
-      resolvedAt: status === 'RESOLVED' ? new Date() : null,
-    },
-  });
+  where: { id },
+  data: {
+    status,
+    resolvedAt: status === 'RESOLVED' ? new Date() : null,
+  },
+});
 }
 
 // Auto-create or auto-resolve an incident based on a health check result
