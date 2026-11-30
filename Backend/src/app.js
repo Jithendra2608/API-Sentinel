@@ -10,6 +10,7 @@ import apiServiceRoutes from './routes/apiServiceRoutes.js';
 import healthCheckRoutes from './routes/healthCheckRoutes.js';
 import errorHandler from './middleware/errorHandler.js';
 import incidentRoutes from './routes/incidentRoutes.js';
+import apiContractRoutes from './routes/apiContractRoutes.js';
 
 
 dotenv.config();
@@ -25,6 +26,8 @@ app.use('/api/projects', projectRoutes);
 app.use('/api/services', apiServiceRoutes);
 // Health Check routes - manually trigger health checks for registered APIs
 app.use('/api/services', healthCheckRoutes);
+
+app.use('/api/contracts', apiContractRoutes);
 
 app.use('/api/incidents', incidentRoutes);
 
