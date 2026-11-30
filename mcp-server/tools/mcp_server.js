@@ -5,6 +5,13 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { loadFromFile } from './contractParser.js';
 import { compareVersions, generateReport } from './comparisonEngine.js';
 import { getAffectedConsumers } from './impactService.js';
+import {
+  createConsumer,
+  listConsumers,
+  getConsumerById,
+  deleteConsumer,
+  mapConsumerToEndpoints
+} from './consumerService.js';
 import prisma from './prisma.js';
 import { promises as fs } from 'fs';
 
@@ -68,6 +75,40 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         name: 'get_recent_incidents',
         description: 'List recent incidents',
         inputSchema: { type: 'object' }
+      },
+      {
+        name: 'register_consumer',
+        description: 'Register a new consumer',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            projectId: { type: 'string' },
+            name: { type: 'string' },
+            description: { type: 'string' }
+          },
+          required: ['projectId', 'name']
+        }
+      },
+      {
+        name: 'list_consumers',
+        description: 'List all consumers',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            projectId: { type: 'string' }
+          }
+        }
+      },
+      {
+        name: 'delete_consumer',
+        description: 'Delete a consumer',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            consumerId: { type: 'string' }
+          },
+          required: ['consumerId']
+        }
       }
     ]
   };
@@ -154,6 +195,36 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           include: { apiService: true }
         });
         return { content: [{ type: 'text', text: JSON.stringify(incidents, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+      }
+    }
+
+    case 'register_consumer': {
+      const { projectId, name, description } = args;
+      try {
+        const result = await createConsumer({ projectId, name, description });
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+      }
+    }
+
+    case 'list_consumers': {
+      const { projectId } = args;
+      try {
+        const result = await listConsumers(projectId);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+      }
+    }
+
+    case 'delete_consumer': {
+      const { consumerId } = args;
+      try {
+        const result = await deleteConsumer(consumerId);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
         return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
       }
