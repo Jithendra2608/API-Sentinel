@@ -1,4 +1,5 @@
 import prisma from '../config/prisma.js';
+import { runHealthCheck } from './healthCheckService.js';
 
 // List incidents (optionally filter by status or apiServiceId)
 async function getIncidents({ status, apiServiceId } = {}) {
@@ -40,13 +41,35 @@ async function updateIncidentStatus(id, status) {
     throw err;
   }
 
+  if (status === 'RESOLVED') {
+    const existing = await prisma.incident.findUnique({
+      where: { id },
+    });
+
+    if (!existing) {
+      const err = new Error('Incident not found');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const latestCheck = await runHealthCheck(existing.apiServiceId);
+    if (latestCheck.status !== 'SUCCESS') {
+      const detail = latestCheck.statusCode
+        ? `HTTP ${latestCheck.statusCode}`
+        : latestCheck.errorMessage || latestCheck.status.toLowerCase();
+      const err = new Error(`Cannot resolve: API is still failing (${detail})`);
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+
   return await prisma.incident.update({
-  where: { id },
-  data: {
-    status,
-    resolvedAt: status === 'RESOLVED' ? new Date() : null,
-  },
-});
+    where: { id },
+    data: {
+      status,
+      resolvedAt: status === 'RESOLVED' ? new Date() : null,
+    },
+  });
 }
 
 // Auto-create or auto-resolve an incident based on a health check result
