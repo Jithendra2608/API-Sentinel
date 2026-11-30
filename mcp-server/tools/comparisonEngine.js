@@ -45,14 +45,32 @@ function analyzeChanges(fromSpec, toSpec) {
       changes.push({ type: 'ENDPOINT_REMOVED', path, method: null });
       continue;
     }
-    for (const [method, toSchema] of Object.entries(toMethod)) {
+    for (const [method, toOperation] of Object.entries(toMethod)) {
       if (!fromMethod[method]) {
         changes.push({ type: 'METHOD_REMOVED', path, method });
         continue;
       }
-      const schemaChanges = compareSchemas(fromMethod[method].schema, toSchema.schema);
-      if (schemaChanges.length) {
-        changes.push(...schemaChanges.map(c => ({ ...c, path, method })));
+      const fromOperation = fromMethod[method];
+
+      // Compare response schema
+      if (fromOperation.responses?.['200']?.content?.['application/json']?.schema) {
+        const fromResp = fromOperation.responses['200'].content['application/json'].schema;
+        const toResp = toOperation.responses?.['200']?.content?.['application/json']?.schema;
+        if (toResp) {
+          const schemaChanges = compareSchemas(fromResp, toResp);
+          if (schemaChanges.length) {
+            changes.push(...schemaChanges.map(c => ({ ...c, path, method })));
+          }
+        }
+      }
+
+      // Compare parameters
+      const paramChanges = compareParameters(
+        fromOperation.parameters,
+        toOperation.parameters
+      );
+      if (paramChanges.length) {
+        changes.push(...paramChanges.map(c => ({ ...c, path, method })));
       }
     }
   }
@@ -104,6 +122,39 @@ function compareSchemas(from, to) {
 }
 
 /**
+ * Compare OpenAPI parameters
+ */
+function compareParameters(fromParams, toParams) {
+  const changes = [];
+  if (!fromParams || !toParams) return changes;
+
+  const fromParamMap = new Map(fromParams.map(p => [p.name, p]));
+  const toParamMap = new Map(toParams.map(p => [p.name, p]));
+
+  // Removed parameters
+  for (const param of fromParams) {
+    if (!toParamMap.has(param.name)) {
+      changes.push({ type: 'PARAM_REMOVED', param: param.name });
+    } else {
+      const toParam = toParamMap.get(param.name);
+      // Type change
+      if (param.schema?.type && toParam.schema?.type && param.schema.type !== toParam.schema.type) {
+        changes.push({ type: 'PARAM_TYPE_CHANGED', param: param.name, from: param.schema.type, to: toParam.schema.type });
+      }
+    }
+  }
+
+  // New required parameters
+  for (const param of toParams) {
+    if (!fromParamMap.has(param.name) && param.required) {
+      changes.push({ type: 'REQUIRED_PARAM_ADDED', param: param.name });
+    }
+  }
+
+  return changes;
+}
+
+/**
  * Check if field is required
  */
 function isRequired(schema, field) {
@@ -111,4 +162,4 @@ function isRequired(schema, field) {
   return required.includes(field);
 }
 
-export { compareVersions, analyzeChanges, extractEndpoints, compareSchemas };
+export { compareVersions, analyzeChanges, extractEndpoints, compareSchemas, compareParameters };

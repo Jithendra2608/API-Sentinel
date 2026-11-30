@@ -1,0 +1,163 @@
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/transport.js';
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+
+import { loadFromFile } from './contractParser.js';
+import { compareVersions } from './comparisonEngine.js';
+import { getAffectedConsumers } from './impactService.js';
+import prisma from './prisma.js';
+import { promises as fs } from 'fs';
+
+const server = new Server(
+  { name: 'api-sentinel-mcp', version: '1.0.0' },
+  { capabilities: { tools: {} } }
+);
+
+server.setRequestHandler(ListToolsRequestSchema, async () => {
+  return {
+    tools: [
+      {
+        name: 'upload_api_specification',
+        description: 'Upload and parse an OpenAPI specification file',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            filePath: { type: 'string', description: 'Path to the OpenAPI spec file' },
+            apiServiceId: { type: 'string', description: 'ID of the API service' },
+            name: { type: 'string', description: 'Name for the contract' }
+          },
+          required: ['filePath', 'apiServiceId', 'name']
+        }
+      },
+      {
+        name: 'compare_api_versions',
+        description: 'Compare two contract versions and detect breaking changes',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            contractId: { type: 'string', description: 'Contract ID' },
+            fromVersion: { type: 'string', description: 'From version number' },
+            toVersion: { type: 'string', description: 'To version number' }
+          },
+          required: ['contractId', 'fromVersion', 'toVersion']
+        }
+      },
+      {
+        name: 'get_affected_consumers',
+        description: 'Find consumers affected by breaking changes',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            contractVersionId: { type: 'string', description: 'Contract version ID' }
+          },
+          required: ['contractVersionId']
+        }
+      },
+      {
+        name: 'get_endpoint_health',
+        description: 'Retrieve health status for an API endpoint',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            apiServiceId: { type: 'string', description: 'API Service ID' }
+          },
+          required: ['apiServiceId']
+        }
+      },
+      {
+        name: 'get_recent_incidents',
+        description: 'List recent incidents',
+        inputSchema: { type: 'object' }
+      }
+    ]
+  };
+});
+
+server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  const { name, arguments: args } = request.params;
+
+  switch (name) {
+    case 'upload_api_specification': {
+      const { filePath, apiServiceId, name: contractName } = args;
+      try {
+        const apiSpec = await loadFromFile(filePath);
+        const result = await prisma.apiContract.create({
+          data: {
+            apiServiceId,
+            name: contractName,
+            format: 'OPENAPI',
+            versions: { create: { version: apiSpec.info.version, definition: apiSpec, isCurrent: true } }
+          },
+          include: { versions: true }
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+      }
+    }
+
+    case 'compare_api_versions': {
+      const { contractId, fromVersion, toVersion } = args;
+      try {
+        const result = await compareVersions(contractId, fromVersion, toVersion);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+      }
+    }
+
+    case 'get_affected_consumers': {
+      const { contractVersionId } = args;
+      try {
+        const result = await getAffectedConsumers(contractVersionId, null);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+      }
+    }
+
+    case 'get_endpoint_health': {
+      const { apiServiceId } = args;
+      try {
+        const checks = await prisma.apiCheck.findMany({
+          where: { apiServiceId, status: 'FAILURE' },
+          orderBy: { checkedAt: 'desc' },
+          take: 10
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(checks, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+      }
+    }
+
+    case 'get_recent_incidents': {
+      try {
+        const incidents = await prisma.incident.findMany({
+          where: { status: 'OPEN' },
+          orderBy: { detectedAt: 'desc' },
+          take: 10,
+          include: { apiService: true }
+        });
+        return { content: [{ type: 'text', text: JSON.stringify(incidents, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+      }
+    }
+
+    default:
+      return { content: [{ type: 'text', text: 'Unknown tool: ' + name }] };
+  }
+});
+
+async function main() {
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+  console.error('API Sentinel MCP Server running...');
+}
+
+main().catch((error) => {
+  console.error('MCP Server error:', error);
+  process.exit(1);
+});
+
+export { server };
