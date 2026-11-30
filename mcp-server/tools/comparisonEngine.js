@@ -162,4 +162,72 @@ function isRequired(schema, field) {
   return required.includes(field);
 }
 
-export { compareVersions, analyzeChanges, extractEndpoints, compareSchemas, compareParameters };
+/**
+ * Calculate severity for each change type
+ */
+function calculateSeverity(changeType) {
+  const severityMap = {
+    ENDPOINT_REMOVED: 'CRITICAL',
+    METHOD_REMOVED: 'CRITICAL',
+    RESPONSE_FIELD_REMOVED: 'HIGH',
+    PARAM_REMOVED: 'HIGH',
+    PARAM_TYPE_CHANGED: 'HIGH',
+    RESPONSE_SCHEMA_TYPE_CHANGED: 'HIGH',
+    REQUIRED_PARAM_ADDED: 'MEDIUM',
+    NEW_REQUIRED_FIELD: 'MEDIUM'
+  };
+  return severityMap[changeType] || 'LOW';
+}
+
+/**
+ * Generate detailed report with classifications
+ */
+function generateReport(fromSpec, toSpec) {
+  const changes = analyzeChanges(fromSpec, toSpec);
+  const summary = {
+    totalChanges: changes.length,
+    breakingChanges: changes.filter(c => c.type !== 'NEW_REQUIRED_FIELD' && c.type !== 'REQUIRED_PARAM_ADDED').length,
+    breakingChangeCount: changes.length
+  };
+
+  const categorized = {
+    endpoint: changes.filter(c => c.type === 'ENDPOINT_REMOVED'),
+    method: changes.filter(c => c.type === 'METHOD_REMOVED'),
+    response: changes.filter(c => ['RESPONSE_FIELD_REMOVED', 'RESPONSE_SCHEMA_TYPE_CHANGED'].includes(c.type)),
+    parameter: changes.filter(c => ['PARAM_REMOVED', 'PARAM_TYPE_CHANGED', 'REQUIRED_PARAM_ADDED'].includes(c.type))
+  };
+
+  const enrichedChanges = changes.map(c => ({
+    ...c,
+    severity: calculateSeverity(c.type),
+    category: getCategorization(c.type)
+  }));
+
+  return {
+    summary,
+    changes: enrichedChanges,
+    categorized,
+    generatedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Get categorization for change type
+ */
+function getCategorization(changeType) {
+  if (['ENDPOINT_REMOVED', 'METHOD_REMOVED'].includes(changeType)) return 'structural';
+  if (['RESPONSE_FIELD_REMOVED', 'RESPONSE_SCHEMA_TYPE_CHANGED'].includes(changeType)) return 'response';
+  if (['PARAM_REMOVED', 'PARAM_TYPE_CHANGED', 'REQUIRED_PARAM_ADDED'].includes(changeType)) return 'request';
+  return 'other';
+}
+
+export {
+  compareVersions,
+  analyzeChanges,
+  extractEndpoints,
+  compareSchemas,
+  compareParameters,
+  calculateSeverity,
+  generateReport,
+  getCategorization
+};
