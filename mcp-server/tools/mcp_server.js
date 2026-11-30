@@ -3,7 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/transport
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 import { loadFromFile } from './contractParser.js';
-import { compareVersions, generateReport } from './comparisonEngine.js';
+import { compareVersions, generateReport, searchChanges, getContractVersions, getBreakingChanges } from './comparisonEngine.js';
 import { getAffectedConsumers, calculateImpactSeverity, getImpactSummary, getConsumersByEndpointChange, generateImpactReport } from './impactService.js';
 import {
   createConsumer,
@@ -130,6 +130,45 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             contractVersionId: { type: 'string', description: 'Contract version ID to assess impact' }
           },
           required: ['contractVersionId']
+        }
+      },
+      {
+        name: 'search_changes',
+        description: 'Search for breaking changes by type, path, or method',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            contractId: { type: 'string', description: 'Contract ID' },
+            changeType: { type: 'string', description: 'Filter by change type' },
+            path: { type: 'string', description: 'Filter by endpoint path (partial match)' },
+            method: { type: 'string', description: 'Filter by HTTP method' },
+            limit: { type: 'number', description: 'Max results', default: 50 }
+          },
+          required: ['contractId']
+        }
+      },
+      {
+        name: 'get_contract_versions',
+        description: 'List all versions for a contract',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            contractId: { type: 'string', description: 'Contract ID' }
+          },
+          required: ['contractId']
+        }
+      },
+      {
+        name: 'get_breaking_changes',
+        description: 'List all breaking changes for a contract',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            contractId: { type: 'string', description: 'Contract ID' },
+            severity: { type: 'string', description: 'Filter by severity' },
+            limit: { type: 'number', description: 'Max results', default: 50 }
+          },
+          required: ['contractId']
         }
       }
     ]
@@ -260,6 +299,36 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const { contractVersionId } = args;
       try {
         const result = await generateImpactReport(contractVersionId);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
+      }
+    }
+
+    case 'search_changes': {
+      const { contractId, changeType, path, method, limit = 50 } = args;
+      try {
+        const result = await searchChanges({ contractId, changeType, path, method, limit });
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
+      }
+    }
+
+    case 'get_contract_versions': {
+      const { contractId } = args;
+      try {
+        const result = await getContractVersions(contractId);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
+      }
+    }
+
+    case 'get_breaking_changes': {
+      const { contractId, severity, limit = 50 } = args;
+      try {
+        const result = await getBreakingChanges(contractId, { severity, limit });
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
         return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };

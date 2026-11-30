@@ -221,6 +221,96 @@ function getCategorization(changeType) {
   return 'other';
 }
 
+/**
+ * Search for changes by type or path
+ */
+async function searchChanges({ contractId, changeType, path, method, limit = 50 }) {
+  const changes = await prisma.breakingChange.findMany({
+    where: {
+      AND: [
+        { OR: [{ fromVersion: { contractId } }, { toVersion: { contractId } }] },
+        changeType ? { changeType } : {},
+        path ? { endpoint: { path } } : {},
+        method ? { endpoint: { method } } : {}
+      ]
+    },
+    include: {
+      fromVersion: { select: { version: true } },
+      toVersion: { select: { version: true } },
+      endpoint: true
+    },
+    orderBy: { detectedAt: 'desc' },
+    take: limit
+  });
+
+  return {
+    changes: changes.map(c => ({
+      id: c.id,
+      changeType: c.changeType,
+      severity: c.severity,
+      description: c.description,
+      path: c.endpoint?.path,
+      method: c.endpoint?.method,
+      fromVersion: c.fromVersion?.version,
+      toVersion: c.toVersion?.version,
+      detectedAt: c.detectedAt
+    })),
+    total: changes.length
+  };
+}
+
+/**
+ * Get all versions for a contract
+ */
+async function getContractVersions(contractId) {
+  const versions = await prisma.contractVersion.findMany({
+    where: { contractId },
+    select: {
+      version: true,
+      checksum: true,
+      isCurrent: true,
+      createdAt: true
+    },
+    orderBy: { createdAt: 'desc' }
+  });
+  return versions;
+}
+
+/**
+ * Get all breaking changes for a contract
+ */
+async function getBreakingChanges(contractId, options = {}) {
+  const { limit = 50, severity } = options;
+  const changes = await prisma.breakingChange.findMany({
+    where: {
+      OR: [
+        { fromVersion: { contractId } },
+        { toVersion: { contractId } }
+      ],
+      severity: severity || undefined
+    },
+    include: {
+      endpoint: true,
+      fromVersion: { select: { version: true } },
+      toVersion: { select: { version: true } }
+    },
+    orderBy: { detectedAt: 'desc' },
+    take: limit
+  });
+
+  return changes.map(c => ({
+    id: c.id,
+    changeType: c.changeType,
+    severity: c.severity,
+    description: c.description,
+    endpoint: c.endpoint?.path,
+    method: c.endpoint?.method,
+    fromVersion: c.fromVersion?.version,
+    toVersion: c.toVersion?.version,
+    detectedAt: c.detectedAt
+  }));
+}
+
 export {
   compareVersions,
   analyzeChanges,
@@ -229,5 +319,8 @@ export {
   compareParameters,
   calculateSeverity,
   generateReport,
-  getCategorization
+  getCategorization,
+  searchChanges,
+  getContractVersions,
+  getBreakingChanges
 };
