@@ -42,20 +42,6 @@ async function getAffectedConsumers(contractVersionId, breakingChangeType) {
     }
   });
 
-  // Group by consumer for reporting
-  const consumerMap = new Map();
-  for (const dep of dependencies) {
-    const cid = dep.dependency.consumerId;
-    if (!consumerMap.has(cid)) {
-      consumerMap.set(cid, {
-        consumerId: cid,
-        consumerName: dep.dependency.consumer.name,
-        services: new Set()
-      });
-    }
-    consumerMap.get(cid).services.add(dep.dependency.apiServiceName);
-  }
-
   for (const dep of dependencies) {
     affectedConsumers.push({
       consumerId: dep.dependency.consumerId,
@@ -122,7 +108,6 @@ async function getImpactSummary(contractVersionId) {
  * Find all consumers affected by a specific endpoint change
  */
 async function getConsumersByEndpointChange(endpointId, changeType) {
-  // Get the breaking changes for this endpoint
   const changes = await prisma.breakingChange.findMany({
     where: {
       endpointId,
@@ -132,7 +117,6 @@ async function getConsumersByEndpointChange(endpointId, changeType) {
 
   if (changes.length === 0) return [];
 
-  // Find consumers via dependencies
   const dependencies = await prisma.dependencyEndpoint.findMany({
     where: { endpointId },
     include: {
@@ -156,7 +140,7 @@ async function getConsumersByEndpointChange(endpointId, changeType) {
 }
 
 /**
- * Generate impact assessment report
+ * Generate detailed impact assessment report with recommendations
  */
 async function generateImpactReport(contractVersionId) {
   const affectedConsumers = await getAffectedConsumers(contractVersionId);
@@ -177,12 +161,54 @@ async function generateImpactReport(contractVersionId) {
     consumerGroups.get(item.consumerId).changes++;
   }
 
+  // Generate recommendations
+  const recommendations = [];
+  const changes = await prisma.breakingChange.findMany({
+    where: {
+      toVersionId: contractVersionId
+    }
+  });
+
+  for (const change of changes) {
+    if (change.severity === 'CRITICAL') {
+      recommendations.push({
+        priority: 'HIGH',
+        action: 'IMMEDIATE_ROLLBACK',
+        changeType: change.changeType,
+        description: `CRITICAL change detected: ${change.changeType} at ${change.endpoint?.path || 'unknown'}`,
+        reason: 'This change could break all dependent services'
+      });
+    } else if (change.severity === 'HIGH') {
+      recommendations.push({
+        priority: 'MEDIUM',
+        action: 'COORDINATED_DEPLOY',
+        changeType: change.changeType,
+        description: `HIGH severity change: ${change.changeType}`,
+        reason: 'Test with subset of consumers before full rollout'
+      });
+    }
+  }
+
   return {
+    summary: {
+      totalChanges: changes.length,
+      totalAffected: affectedConsumers.length,
+      uniqueConsumers: affectedConsumers.length > 0 ?
+        [...new Set(affectedConsumers.map(a => a.consumerId))].length : 0,
+      severityDistribution: impactSummary.severityDistribution
+    },
     impactedConsumers: Array.from(consumerGroups.values()),
-    summary: impactSummary,
-    totalAffected: affectedConsumers.length,
-    uniqueConsumers: affectedConsumers.length > 0 ?
-      [...new Set(affectedConsumers.map(a => a.consumerId))].length : 0
+    changes: changes.map(c => ({
+      id: c.id,
+      changeType: c.changeType,
+      severity: c.severity,
+      description: c.description,
+      endpoint: c.endpoint?.path,
+      method: c.endpoint?.method,
+      detectedAt: c.detectedAt
+    })),
+    recommendations,
+    generatedAt: new Date().toISOString()
   };
 }
 
