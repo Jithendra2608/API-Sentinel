@@ -2,10 +2,10 @@
   "name": "api-sentinel-backend",
   "version": "1.0.0",
   "type": "module",
-  "main": "src/server.js",
+    "main": "backend/src/server.js",
   "scripts": {
-    "dev": "nodemon src/server.js",
-    "start": "node src/server.js",
+    "dev": "nodemon backend/src/server.js",
+    "start": "node backend/src/server.js",
     "prisma:migrate": "npx prisma migrate dev --name init",
     "prisma:seed": "node prisma/seed.js"
   },

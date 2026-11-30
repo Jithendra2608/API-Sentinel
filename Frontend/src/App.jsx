@@ -7,12 +7,15 @@ import {
   Clock,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
+  ShieldCheck,
 } from 'lucide-react'
 import DashboardLayout from './layouts/DashboardLayout'
 import DashboardStats from './components/DashboardStats'
 import ApiHealthChart from './components/ApiHealthChart'
 import ProjectsView from './components/ProjectsView'
 import ServicesView from './components/ServicesView'
+import IncidentsView from './components/IncidentsView'
 import RoadmapView from './components/RoadmapView'
 import Modal from './components/Modal'
 import { MethodBadge, StatusBadge } from './components/StatusBadge'
@@ -24,19 +27,12 @@ import {
   deleteProject,
   getServicesByProject,
   createApiService,
+  deleteApiService,
   runServiceHealthCheck,
+  getServiceChecks,
+  getIncidents,
+  updateIncidentStatus,
 } from './api/client'
-
-const HISTORY_STORAGE_KEY = 'api_sentinel_check_history_v1'
-
-function loadStoredHistory() {
-  try {
-    const raw = localStorage.getItem(HISTORY_STORAGE_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
-}
 
 function App() {
   const [activeTab, setActiveTab] = useState('dashboard')
@@ -44,8 +40,10 @@ function App() {
   const [projects, setProjects] = useState([])
   const [selectedProjectId, setSelectedProjectId] = useState('')
   const [services, setServices] = useState([])
-  const [checkHistory, setCheckHistory] = useState(loadStoredHistory)
+  const [checkHistory, setCheckHistory] = useState({})
+  const [incidents, setIncidents] = useState([])
   const [checkingIds, setCheckingIds] = useState({})
+  const [updatingIncidentId, setUpdatingIncidentId] = useState(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isRunningAll, setIsRunningAll] = useState(false)
   const [toast, setToast] = useState(null)
@@ -77,20 +75,22 @@ function App() {
     }, 3500)
   }, [])
 
-  // Persist check history locally so recent results survive page reloads
-  useEffect(() => {
-    try {
-      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(checkHistory))
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [checkHistory])
-
   const latestChecks = Object.fromEntries(
     Object.entries(checkHistory)
       .filter(([, list]) => Array.isArray(list) && list.length > 0)
       .map(([serviceId, list]) => [serviceId, list[0]])
   )
+
+  const openIncidents = incidents.filter((inc) => inc.status !== 'RESOLVED')
+
+  const fetchIncidents = useCallback(async () => {
+    try {
+      const list = await getIncidents()
+      setIncidents(list)
+    } catch {
+      setIncidents([])
+    }
+  }, [])
 
   const fetchInitialData = useCallback(async () => {
     setIsRefreshing(true)
@@ -98,7 +98,7 @@ function App() {
     try {
       await getBackendHealth()
       setBackendStatus('online')
-      const projectList = await getProjects()
+      const [projectList] = await Promise.all([getProjects(), fetchIncidents()])
       setProjects(projectList)
       setSelectedProjectId((prev) => {
         if (prev && projectList.some((p) => p.id === prev)) return prev
@@ -109,9 +109,9 @@ function App() {
     } finally {
       setIsRefreshing(false)
     }
-  }, [])
+  }, [fetchIncidents])
 
-  const fetchServices = useCallback(async (projectId) => {
+  const fetchServicesAndChecks = useCallback(async (projectId) => {
     if (!projectId) {
       setServices([])
       return
@@ -119,6 +119,19 @@ function App() {
     try {
       const list = await getServicesByProject(projectId)
       setServices(list)
+
+      // Fetch persisted check history from Neon for each service
+      const entries = await Promise.all(
+        list.map(async (svc) => {
+          try {
+            const checks = await getServiceChecks(svc.id, 20)
+            return [svc.id, checks]
+          } catch {
+            return [svc.id, []]
+          }
+        })
+      )
+      setCheckHistory((prev) => ({ ...prev, ...Object.fromEntries(entries) }))
     } catch {
       setServices([])
     }
@@ -129,8 +142,8 @@ function App() {
   }, [fetchInitialData])
 
   useEffect(() => {
-    fetchServices(selectedProjectId)
-  }, [selectedProjectId, fetchServices])
+    fetchServicesAndChecks(selectedProjectId)
+  }, [selectedProjectId, fetchServicesAndChecks])
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) || null
 
@@ -189,6 +202,7 @@ function App() {
       if (selectedProjectId === project.id) {
         setSelectedProjectId(remaining[0]?.id || '')
       }
+      fetchIncidents()
       showToast('success', `Deleted project "${project.name}"`)
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to delete project')
@@ -235,6 +249,18 @@ function App() {
     }
   }
 
+  const handleDeleteService = async (svc) => {
+    if (!window.confirm(`Delete API service "${svc.name}"?`)) return
+    try {
+      await deleteApiService(svc.id)
+      setServices((prev) => prev.filter((s) => s.id !== svc.id))
+      fetchIncidents()
+      showToast('success', `Deleted API "${svc.name}"`)
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to delete API service')
+    }
+  }
+
   const handleRunCheck = async (serviceId) => {
     setCheckingIds((prev) => ({ ...prev, [serviceId]: true }))
     try {
@@ -243,6 +269,7 @@ function App() {
         ...prev,
         [serviceId]: [check, ...(prev[serviceId] || [])].slice(0, 20),
       }))
+      await fetchIncidents()
       showToast(
         check.status === 'SUCCESS' ? 'success' : 'error',
         `Check ${check.status} (${check.responseTimeMs ?? 0} ms)`
@@ -264,6 +291,19 @@ function App() {
     }
   }
 
+  const handleUpdateIncidentStatus = async (incidentId, status) => {
+    setUpdatingIncidentId(incidentId)
+    try {
+      const updated = await updateIncidentStatus(incidentId, status)
+      setIncidents((prev) => prev.map((inc) => (inc.id === updated.id ? { ...inc, ...updated } : inc)))
+      showToast('success', `Incident marked ${status}`)
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Failed to update incident')
+    } finally {
+      setUpdatingIncidentId(null)
+    }
+  }
+
   return (
     <DashboardLayout
       activeTab={activeTab}
@@ -271,10 +311,11 @@ function App() {
       projects={projects}
       selectedProjectId={selectedProjectId}
       onSelectProject={setSelectedProjectId}
+      openIncidentCount={openIncidents.length}
       backendStatus={backendStatus}
       onRefresh={() => {
         fetchInitialData()
-        if (selectedProjectId) fetchServices(selectedProjectId)
+        if (selectedProjectId) fetchServicesAndChecks(selectedProjectId)
       }}
       isRefreshing={isRefreshing}
       onOpenNewProject={handleOpenNewProject}
@@ -283,29 +324,29 @@ function App() {
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-xl backdrop-blur-md ${
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${
             toast.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-950/90 text-emerald-200'
-              : 'border-rose-500/30 bg-rose-950/90 text-rose-200'
+              ? 'border-emerald-200 bg-white text-emerald-800'
+              : 'border-rose-200 bg-white text-rose-800'
           }`}
         >
           {toast.type === 'success' ? (
-            <CheckCircle2 size={17} className="text-emerald-400" />
+            <CheckCircle2 size={17} className="text-emerald-600" />
           ) : (
-            <AlertCircle size={17} className="text-rose-400" />
+            <AlertCircle size={17} className="text-rose-600" />
           )}
           <span>{toast.message}</span>
         </div>
       )}
 
       {activeTab === 'dashboard' && (
-        <div className="space-y-8">
+        <div className="space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="text-2xl font-bold tracking-tight text-white">
+              <h2 className="text-2xl font-bold tracking-tight text-neutral-950">
                 Dashboard Overview
               </h2>
-              <p className="mt-1 text-sm text-slate-400">
+              <p className="mt-0.5 text-sm text-neutral-500">
                 {selectedProject
                   ? `Monitoring ${services.length} registered endpoint${
                       services.length === 1 ? '' : 's'
@@ -319,7 +360,7 @@ function App() {
                 type="button"
                 onClick={handleRunAllChecks}
                 disabled={isRunningAll}
-                className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl bg-neutral-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-50"
               >
                 {isRunningAll ? (
                   <Loader2 size={15} className="animate-spin" />
@@ -335,104 +376,166 @@ function App() {
             projectCount={projects.length}
             serviceCount={services.length}
             latestChecks={latestChecks}
+            openIncidentCount={openIncidents.length}
           />
 
           <ApiHealthChart services={services} latestChecks={latestChecks} />
 
-          {/* Quick Endpoints Table */}
-          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/70 p-6">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-semibold text-white">Registered APIs</h3>
-                <p className="text-xs text-slate-400">
-                  Trigger on-demand health checks or inspect endpoints
-                </p>
+          {/* Bottom 2-Column Grid: Registered APIs + Active Incidents */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {/* Registered APIs (2 cols) */}
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 lg:col-span-2">
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-neutral-950">Registered APIs</h3>
+                  <p className="text-xs text-neutral-500">
+                    Trigger on-demand health checks or inspect endpoints
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('services')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-950 hover:text-neutral-600"
+                >
+                  <span>View all</span>
+                  <ArrowRight size={13} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('services')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-cyan-400 hover:text-cyan-300"
-              >
-                <span>View all</span>
-                <ArrowRight size={13} />
-              </button>
+
+              {services.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-neutral-50 py-8 text-center">
+                  <p className="text-sm font-medium text-neutral-600">
+                    {selectedProject
+                      ? `No APIs registered in "${selectedProject.name}" yet`
+                      : 'No project selected'}
+                  </p>
+                  <div className="mt-3 flex gap-2">
+                    {!selectedProject ? (
+                      <button
+                        type="button"
+                        onClick={handleOpenNewProject}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-950 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800"
+                      >
+                        <Plus size={14} /> Create Project
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleOpenNewService}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-950 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800"
+                      >
+                        <Plus size={14} /> Register API
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="divide-y divide-neutral-200">
+                  {services.slice(0, 5).map((svc) => {
+                    const check = latestChecks[svc.id]
+                    const isChecking = Boolean(checkingIds[svc.id])
+                    return (
+                      <div
+                        key={svc.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <MethodBadge method={svc.httpMethod} />
+                            <span className="text-sm font-medium text-neutral-950">{svc.name}</span>
+                          </div>
+                          <p className="mt-0.5 truncate font-mono text-xs text-neutral-500">
+                            {svc.baseUrl}
+                            {svc.healthPath}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2.5">
+                          {check?.responseTimeMs != null && (
+                            <span className="inline-flex items-center gap-1 font-mono text-xs text-neutral-500">
+                              <Clock size={12} />
+                              {check.responseTimeMs} ms
+                            </span>
+                          )}
+                          <StatusBadge status={check?.status} />
+                          <button
+                            type="button"
+                            onClick={() => handleRunCheck(svc.id)}
+                            disabled={isChecking}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50"
+                          >
+                            {isChecking ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              <Play size={12} />
+                            )}
+                            <span>Check</span>
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </div>
 
-            {services.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 py-10 text-center">
-                <p className="text-sm font-medium text-slate-400">
-                  {selectedProject
-                    ? `No APIs registered in "${selectedProject.name}" yet`
-                    : 'No project selected'}
-                </p>
-                <div className="mt-4 flex gap-2.5">
-                  {!selectedProject ? (
-                    <button
-                      type="button"
-                      onClick={handleOpenNewProject}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
-                    >
-                      <Plus size={14} /> Create Project
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleOpenNewService}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
-                    >
-                      <Plus size={14} /> Register API
-                    </button>
-                  )}
+            {/* Active Incidents (1 col) */}
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-neutral-950">Active Incidents</h3>
+                  <p className="text-xs text-neutral-500">Auto-detected outages &amp; timeouts</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('incidents')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-950 hover:text-neutral-600"
+                >
+                  <span>View all</span>
+                  <ArrowRight size={13} />
+                </button>
               </div>
-            ) : (
-              <div className="divide-y divide-slate-800/70">
-                {services.slice(0, 5).map((svc) => {
-                  const check = latestChecks[svc.id]
-                  const isChecking = Boolean(checkingIds[svc.id])
-                  return (
-                    <div
-                      key={svc.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-1"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2.5">
-                          <MethodBadge method={svc.httpMethod} />
-                          <span className="font-medium text-white">{svc.name}</span>
-                        </div>
-                        <p className="mt-1 truncate font-mono text-xs text-slate-400">
-                          {svc.baseUrl}
-                          {svc.healthPath}
-                        </p>
-                      </div>
 
-                      <div className="flex items-center gap-3">
-                        {check?.responseTimeMs != null && (
-                          <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-400">
-                            <Clock size={12} />
-                            {check.responseTimeMs} ms
-                          </span>
-                        )}
-                        <StatusBadge status={check?.status} />
+              {openIncidents.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-neutral-50 py-8 text-center">
+                  <ShieldCheck size={22} className="text-emerald-600" />
+                  <p className="mt-2 text-sm font-medium text-neutral-700">No open incidents</p>
+                  <p className="mt-0.5 text-xs text-neutral-500">All monitored APIs are nominal</p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {openIncidents.slice(0, 4).map((inc) => (
+                    <div
+                      key={inc.id}
+                      className="rounded-xl border border-rose-200 bg-rose-50/60 p-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <AlertTriangle size={14} className="shrink-0 text-rose-600" />
+                          <span className="text-xs font-semibold text-neutral-950">{inc.title}</span>
+                        </div>
+                        <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                          {inc.severity}
+                        </span>
+                      </div>
+                      <p className="mt-1 line-clamp-1 text-[11px] text-neutral-600">
+                        {inc.description}
+                      </p>
+                      <div className="mt-2 flex items-center justify-between text-[11px] text-neutral-500">
+                        <span>{new Date(inc.detectedAt).toLocaleTimeString()}</span>
                         <button
                           type="button"
-                          onClick={() => handleRunCheck(svc.id)}
-                          disabled={isChecking}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+                          onClick={() => handleUpdateIncidentStatus(inc.id, 'RESOLVED')}
+                          className="font-semibold text-neutral-950 hover:underline"
                         >
-                          {isChecking ? (
-                            <Loader2 size={13} className="animate-spin text-cyan-400" />
-                          ) : (
-                            <Play size={13} className="text-cyan-400" />
-                          )}
-                          <span>Check</span>
+                          Resolve
                         </button>
                       </div>
                     </div>
-                  )
-                })}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -459,11 +562,20 @@ function App() {
           onRunCheck={handleRunCheck}
           onRunAllChecks={handleRunAllChecks}
           onOpenNewService={handleOpenNewService}
+          onDeleteService={handleDeleteService}
           isRunningAll={isRunningAll}
         />
       )}
 
-      {['incidents', 'comparison', 'dependencies'].includes(activeTab) && (
+      {activeTab === 'incidents' && (
+        <IncidentsView
+          incidents={incidents}
+          onUpdateStatus={handleUpdateIncidentStatus}
+          updatingId={updatingIncidentId}
+        />
+      )}
+
+      {['comparison', 'dependencies'].includes(activeTab) && (
         <RoadmapView tab={activeTab} />
       )}
 
@@ -476,7 +588,7 @@ function App() {
       >
         <form onSubmit={handleSaveProject} className="space-y-4">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+            <label className="mb-1.5 block text-xs font-medium text-neutral-700">
               Project Name *
             </label>
             <input
@@ -485,12 +597,12 @@ function App() {
               value={projectForm.name}
               onChange={(e) => setProjectForm((f) => ({ ...f, name: e.target.value }))}
               placeholder="e.g., Core Payments Platform"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-cyan-500"
+              className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-950 placeholder-neutral-400 outline-none focus:border-neutral-950"
             />
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+            <label className="mb-1.5 block text-xs font-medium text-neutral-700">
               Description
             </label>
             <textarea
@@ -498,7 +610,7 @@ function App() {
               value={projectForm.description}
               onChange={(e) => setProjectForm((f) => ({ ...f, description: e.target.value }))}
               placeholder="Optional summary of the APIs in this project..."
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-cyan-500"
+              className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-950 placeholder-neutral-400 outline-none focus:border-neutral-950"
             />
           </div>
 
@@ -506,14 +618,14 @@ function App() {
             <button
               type="button"
               onClick={() => setProjectModalOpen(false)}
-              className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
+              className="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={savingProject}
-              className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-neutral-950 px-4 py-2 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"
             >
               {savingProject && <Loader2 size={14} className="animate-spin" />}
               <span>{editingProject ? 'Save Changes' : 'Create Project'}</span>
@@ -537,7 +649,7 @@ function App() {
         <form onSubmit={handleCreateService} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label className="mb-1.5 block text-xs font-medium text-neutral-700">
                 Service Name *
               </label>
               <input
@@ -546,18 +658,18 @@ function App() {
                 value={serviceForm.name}
                 onChange={(e) => setServiceForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="e.g., Auth Service"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-cyan-500"
+                className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-950 placeholder-neutral-400 outline-none focus:border-neutral-950"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label className="mb-1.5 block text-xs font-medium text-neutral-700">
                 HTTP Method
               </label>
               <select
                 value={serviceForm.httpMethod}
                 onChange={(e) => setServiceForm((f) => ({ ...f, httpMethod: e.target.value }))}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white outline-none focus:border-cyan-500"
+                className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-950 outline-none focus:border-neutral-950"
               >
                 {['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((m) => (
                   <option key={m} value={m}>
@@ -570,7 +682,7 @@ function App() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label className="mb-1.5 block text-xs font-medium text-neutral-700">
                 Base URL *
               </label>
               <input
@@ -579,12 +691,12 @@ function App() {
                 value={serviceForm.baseUrl}
                 onChange={(e) => setServiceForm((f) => ({ ...f, baseUrl: e.target.value }))}
                 placeholder="https://api.example.com"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 outline-none focus:border-cyan-500"
+                className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 font-mono text-sm text-neutral-950 placeholder-neutral-400 outline-none focus:border-neutral-950"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label className="mb-1.5 block text-xs font-medium text-neutral-700">
                 Health Path
               </label>
               <input
@@ -592,14 +704,14 @@ function App() {
                 value={serviceForm.healthPath}
                 onChange={(e) => setServiceForm((f) => ({ ...f, healthPath: e.target.value }))}
                 placeholder="/health"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 outline-none focus:border-cyan-500"
+                className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 font-mono text-sm text-neutral-950 placeholder-neutral-400 outline-none focus:border-neutral-950"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label className="mb-1.5 block text-xs font-medium text-neutral-700">
                 Expected Status
               </label>
               <input
@@ -608,12 +720,12 @@ function App() {
                 onChange={(e) =>
                   setServiceForm((f) => ({ ...f, expectedStatus: e.target.value }))
                 }
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-white outline-none focus:border-cyan-500"
+                className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 font-mono text-sm text-neutral-950 outline-none focus:border-neutral-950"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label className="mb-1.5 block text-xs font-medium text-neutral-700">
                 Interval (sec)
               </label>
               <input
@@ -623,12 +735,12 @@ function App() {
                 onChange={(e) =>
                   setServiceForm((f) => ({ ...f, checkIntervalSec: e.target.value }))
                 }
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-white outline-none focus:border-cyan-500"
+                className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 font-mono text-sm text-neutral-950 outline-none focus:border-neutral-950"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
+              <label className="mb-1.5 block text-xs font-medium text-neutral-700">
                 Timeout (ms)
               </label>
               <input
@@ -638,13 +750,13 @@ function App() {
                 onChange={(e) =>
                   setServiceForm((f) => ({ ...f, timeoutMs: e.target.value }))
                 }
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-white outline-none focus:border-cyan-500"
+                className="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 font-mono text-sm text-neutral-950 outline-none focus:border-neutral-950"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-300">
+            <label className="mb-1.5 block text-xs font-medium text-neutral-700">
               Description
             </label>
             <input
@@ -652,7 +764,7 @@ function App() {
               value={serviceForm.description}
               onChange={(e) => setServiceForm((f) => ({ ...f, description: e.target.value }))}
               placeholder="Optional notes about this endpoint..."
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-cyan-500"
+              className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-950 placeholder-neutral-400 outline-none focus:border-neutral-950"
             />
           </div>
 
@@ -660,14 +772,14 @@ function App() {
             <button
               type="button"
               onClick={() => setServiceModalOpen(false)}
-              className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
+              className="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={savingService}
-              className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-neutral-950 px-4 py-2 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"
             >
               {savingService && <Loader2 size={14} className="animate-spin" />}
               <span>Register API</span>

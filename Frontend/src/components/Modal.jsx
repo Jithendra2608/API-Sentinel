@@ -15,24 +15,24 @@ function Modal({ isOpen, onClose, title, subtitle, children, maxWidth = 'max-w-l
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className={`w-full ${maxWidth} rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl shadow-black/60`}
+        className={`w-full ${maxWidth} rounded-2xl border border-neutral-200 bg-white shadow-2xl shadow-black/10`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between border-b border-slate-800 px-6 py-4">
+        <div className="flex items-start justify-between border-b border-neutral-200 px-6 py-4">
           <div>
-            <h3 className="text-lg font-semibold text-white">{title}</h3>
+            <h3 className="text-lg font-semibold text-neutral-950">{title}</h3>
             {subtitle && (
-              <p className="mt-0.5 text-sm text-slate-400">{subtitle}</p>
+              <p className="mt-0.5 text-sm text-neutral-500">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+            className="rounded-lg p-1.5 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-950"
             aria-label="Close modal"
           >
             <X size={18} />

@@ -1,16 +1,16 @@
 export function StatusBadge({ status }) {
   const styles = {
-    SUCCESS: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
-    FAILURE: 'border-rose-500/30 bg-rose-500/10 text-rose-400',
-    TIMEOUT: 'border-amber-500/30 bg-amber-500/10 text-amber-400',
-    UNCHECKED: 'border-slate-700 bg-slate-800/70 text-slate-400',
+    SUCCESS: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    FAILURE: 'border-rose-200 bg-rose-50 text-rose-700',
+    TIMEOUT: 'border-amber-200 bg-amber-50 text-amber-700',
+    UNCHECKED: 'border-neutral-200 bg-neutral-100 text-neutral-600',
   }
 
   const dots = {
-    SUCCESS: 'bg-emerald-400',
-    FAILURE: 'bg-rose-400',
-    TIMEOUT: 'bg-amber-400',
-    UNCHECKED: 'bg-slate-500',
+    SUCCESS: 'bg-emerald-600',
+    FAILURE: 'bg-rose-600',
+    TIMEOUT: 'bg-amber-600',
+    UNCHECKED: 'bg-neutral-400',
   }
 
   const label = status || 'UNCHECKED'
@@ -29,13 +29,13 @@ export function StatusBadge({ status }) {
 
 export function MethodBadge({ method = 'GET' }) {
   const styles = {
-    GET: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300',
-    POST: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-    PUT: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-    PATCH: 'border-violet-500/30 bg-violet-500/10 text-violet-300',
-    DELETE: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
-    HEAD: 'border-slate-600 bg-slate-800 text-slate-300',
-    OPTIONS: 'border-slate-600 bg-slate-800 text-slate-300',
+    GET: 'border-neutral-300 bg-neutral-100 text-neutral-900',
+    POST: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    PUT: 'border-amber-200 bg-amber-50 text-amber-800',
+    PATCH: 'border-violet-200 bg-violet-50 text-violet-800',
+    DELETE: 'border-rose-200 bg-rose-50 text-rose-800',
+    HEAD: 'border-neutral-200 bg-neutral-100 text-neutral-700',
+    OPTIONS: 'border-neutral-200 bg-neutral-100 text-neutral-700',
   }
 
   return (
