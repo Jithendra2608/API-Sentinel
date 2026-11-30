@@ -100,6 +100,17 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
         }
       },
       {
+        name: 'get_consumer_details',
+        description: 'Get detailed information about a consumer',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            consumerId: { type: 'string', description: 'Consumer ID' }
+          },
+          required: ['consumerId']
+        }
+      },
+      {
         name: 'delete_consumer',
         description: 'Delete a consumer',
         inputSchema: {
@@ -132,6 +143,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     case 'upload_api_specification': {
       const { filePath, apiServiceId, name: contractName } = args;
       try {
+        if (!filePath || !apiServiceId || !contractName) {
+          return { content: [{ type: 'text', text: JSON.stringify({ error: 'Missing required parameters: filePath, apiServiceId, name' }, null, 2) }] };
+        }
         const apiSpec = await loadFromFile(filePath);
         const result = await prisma.apiContract.create({
           data: {
@@ -144,32 +158,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         });
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
-        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
       }
     }
 
     case 'compare_api_versions': {
       const { contractId, fromVersion, toVersion } = args;
       try {
-        const [from, to] = await Promise.all([
-          prisma.contractVersion.findUnique({
-            where: { contractId_version: { contractId, version: toVersion } },
-            select: { definition: true, version: true }
-          }),
-          prisma.contractVersion.findUnique({
-            where: { contractId_version: { contractId, version: fromVersion } },
-            select: { definition: true, version: true }
-          })
-        ]);
-
-        if (!from || !to) {
+        const result = await compareVersions(contractId, fromVersion, toVersion);
+        if (!result) {
           return { content: [{ type: 'text', text: JSON.stringify({ error: 'Version not found' }, null, 2) }] };
         }
-
-        const report = generateReport(from.definition, to.definition);
-        return { content: [{ type: 'text', text: JSON.stringify(report, null, 2) }] };
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
-        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
       }
     }
 
@@ -179,7 +181,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const result = await getAffectedConsumers(contractVersionId, null);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
-        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
       }
     }
 
@@ -193,7 +195,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         });
         return { content: [{ type: 'text', text: JSON.stringify(checks, null, 2) }] };
       } catch (e) {
-        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
       }
     }
 
@@ -207,7 +209,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         });
         return { content: [{ type: 'text', text: JSON.stringify(incidents, null, 2) }] };
       } catch (e) {
-        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
       }
     }
 
@@ -217,7 +219,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const result = await createConsumer({ projectId, name, description });
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
-        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
       }
     }
 
@@ -227,7 +229,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const result = await listConsumers(projectId);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
-        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
+      }
+    }
+
+    case 'get_consumer_details': {
+      const { consumerId } = args;
+      try {
+        const result = await getConsumerById(consumerId);
+        if (!result) {
+          return { content: [{ type: 'text', text: JSON.stringify({ error: 'Consumer not found' }, null, 2) }] };
+        }
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
       }
     }
 
@@ -237,7 +252,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const result = await deleteConsumer(consumerId);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
-        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
       }
     }
 
@@ -247,12 +262,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const result = await generateImpactReport(contractVersionId);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
-        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+        return { content: [{ type: 'text', text: JSON.stringify({ error: e.message }, null, 2) }] };
       }
     }
 
     default:
-      return { content: [{ type: 'text', text: 'Unknown tool: ' + name }] };
+      return { content: [{ type: 'text', text: JSON.stringify({ error: 'Unknown tool: ' + name }, null, 2) }] };
   }
 });
 
