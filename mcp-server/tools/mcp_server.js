@@ -4,7 +4,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 
 import { loadFromFile } from './contractParser.js';
 import { compareVersions, generateReport } from './comparisonEngine.js';
-import { getAffectedConsumers } from './impactService.js';
+import { getAffectedConsumers, calculateImpactSeverity, getImpactSummary, getConsumersByEndpointChange, generateImpactReport } from './impactService.js';
 import {
   createConsumer,
   listConsumers,
@@ -12,7 +12,6 @@ import {
   deleteConsumer,
   mapConsumerToEndpoints
 } from './consumerService.js';
-import { getAffectedConsumers, calculateImpactSeverity, getImpactSummary, getConsumersByEndpointChange, generateImpactReport } from './impactService.js';
 import prisma from './prisma.js';
 import { promises as fs } from 'fs';
 
