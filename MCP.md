@@ -7,6 +7,7 @@ API Sentinel's MCP server exposes backend capabilities to AI assistants for:
 - Breaking-change detection  
 - Service health diagnostics
 - Impact assessment
+- Consumer management
 
 ---
 
@@ -21,6 +22,13 @@ API Sentinel's MCP server exposes backend capabilities to AI assistants for:
 | 5 | Version Mgmt | ✅ DONE | (via upload + Prisma) |
 | 6 | Comparison Engine | ✅ DONE | mcp-server/tools/comparisonEngine.js |
 | 7 | Breaking Change Detection Enhancement | ✅ DONE | comparisonEngine.js |
+| 8 | Consumer Management | ✅ DONE | mcp-server/tools/consumerService.js |
+| 9 | Dependency Impact Detection | ✅ DONE | mcp-server/tools/impactService.js |
+| 10 | Impact Assessment & Reporting | ✅ DONE | impactService.js, mcp_server.js |
+| 11 | MCP Server Setup & Architecture | ✅ DONE | mcp_server.js |
+| 12 | MCP Diagnostic Tools PART 1 | ✅ DONE | mcp_server.js |
+| 13 | MCP Diagnostic Tools PART 2 | ✅ DONE | comparisonEngine.js, mcp_server.js |
+| 14 | Frontend Integration | ✅ DONE | mcp-server/tools/frontendIntegration.js |
 
 ---
 
@@ -71,25 +79,32 @@ export default prisma;
 | `PARAM_TYPE_CHANGED` | `limit: integer → string` |
 | `REQUIRED_PARAM_ADDED` | New required query param `id` |
 
-**Core Logic:**
-1. Extract endpoints from both specs
-2. Compare paths/methods
-3. Diff response schemas
-4. Compare parameters
-5. Flag incompatible changes
-
 **Key Functions:**
 - `compareVersions(contractId, fromVersion, toVersion)` — Main comparison entry
 - `analyzeChanges(fromSpec, toSpec)` — Compare full specs
 - `extractEndpoints(spec)` — Get all HTTP methods per path
 - `compareSchemas(from, to)` — Response schema diffing
 - `compareParameters(fromParams, toParams)` — Parameter diffing
+- `searchChanges(contractId, filters)` — Search changes database
+- `getContractVersions(contractId)` — List contract versions
+- `getBreakingChanges(contractId, options)` — List all breaking changes
 
 ### `mcp-server/tools/impactService.js`
 **What:** Maps changes to affected consumers  
 **Key Functions:**
 - `getAffectedConsumers(contractVersionId)` — Find consumers using changed endpoints
 - `calculateImpactSeverity(consumerId, changeType)` — HIGH/MEDIUM based on change
+- `getImpactSummary(contractVersionId)` — Summary of changes by severity
+- `generateImpactReport(contractVersionId)` — Full report with recommendations
+
+### `mcp-server/tools/consumerService.js`
+**What:** Consumer CRUD operations  
+**Key Functions:**
+- `createConsumer({ projectId, name, description })`
+- `listConsumers(projectId)`
+- `getConsumerById(id)`
+- `deleteConsumer(id)`
+- `mapConsumerToEndpoints(consumerId, apiServiceId, endpointIds)`
 
 ### `mcp-server/tools/mcp_server.js`
 **What:** MCP server entry point  
@@ -102,21 +117,25 @@ export default prisma;
 | `get_affected_consumers` | `contractVersionId` | Affected consumers list |
 | `get_endpoint_health` | `apiServiceId` | Recent failures |
 | `get_recent_incidents` | none | Open incidents |
+| `register_consumer` | `projectId`, `name`, `description` | New consumer |
+| `list_consumers` | `projectId` | Consumers array |
+| `get_consumer_details` | `consumerId` | Consumer details |
+| `delete_consumer` | `consumerId` | Deleted consumer |
+| `generate_impact_report` | `contractVersionId` | Impact report |
+| `search_changes` | `contractId`, `changeType`, `path`, `method` | Filtered changes |
+| `get_contract_versions` | `contractId` | Version list |
+| `get_breaking_changes` | `contractId`, `severity` | Change list |
+
+### `mcp-server/tools/frontendIntegration.js`
+**What:** Bridge between MCP tools and React frontend  
+**Exports:**
+- `APISentinelClient` — Client class for making tool calls
+- `DashboardService` — Aggregates data for dashboard views
+- `useAPISentinel()` — React hook
 
 ### `docs/samples/api-spec-v1.yaml` & `api-spec-v2.yaml`
 **What:** Sample specs for testing  
 **Breaking Change:** `age` field: `integer` → `string`
-
----
-
-## 🔄 Next Steps
-
-### Milestone 7: Breaking Change Detection Enhancement
-✅ **COMPLETED** - Added:
-- `PARAM_TYPE_CHANGED` - detects when parameter type changes
-- `REQUIRED_PARAM_ADDED` - detects new required parameters
-- `PARAM_REMOVED` - detects removed parameters
-- Response parameter comparison integrated into main comparison logic
 
 ---
 
@@ -143,6 +162,31 @@ npm start  # Runs mcp_server.js via StdioServerTransport
 
 ---
 
+## 🧪 Testing MCP Tools
+
+### Start MCP Server
+```bash
+cd mcp-server
+npm start
+```
+
+### Test with Claude/MCP Client
+```
+# Upload a spec
+upload_api_specification(filePath="./docs/samples/api-spec-v1.yaml", apiServiceId="your-service-id", name="User API v1")
+
+# Compare versions
+compare_api_versions(contractId="contract-id", fromVersion="v1", toVersion="v2")
+
+# Get impact report
+generate_impact_report(contractVersionId="version-id")
+
+# Search changes
+search_changes(contractId="contract-id", changeType="RESPONSE_SCHEMA_TYPE_CHANGED")
+```
+
+---
+
 ## 🤔 Key Design Decisions
 
 1. **MCP-first architecture** — Tools stored in `mcp-server/tools/`
@@ -150,3 +194,4 @@ npm start  # Runs mcp_server.js via StdioServerTransport
 3. **Breaking-change detection** — Based on OpenAPI 3 compatibility rules
 4. **Severity mapping** — Type/field removals = HIGH, param changes = MEDIUM
 5. **Parameter-aware diff** — Compares both response schemas AND parameters
+6. **Structured JSON responses** — All tools return parsable JSON
