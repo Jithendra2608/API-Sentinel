@@ -12,6 +12,7 @@ import {
   deleteConsumer,
   mapConsumerToEndpoints
 } from './consumerService.js';
+import { getAffectedConsumers, calculateImpactSeverity, getImpactSummary, getConsumersByEndpointChange, generateImpactReport } from './impactService.js';
 import prisma from './prisma.js';
 import { promises as fs } from 'fs';
 
@@ -108,6 +109,17 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             consumerId: { type: 'string' }
           },
           required: ['consumerId']
+        }
+      },
+      {
+        name: 'generate_impact_report',
+        description: 'Generate impact assessment report for contract changes',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            contractVersionId: { type: 'string', description: 'Contract version ID to assess impact' }
+          },
+          required: ['contractVersionId']
         }
       }
     ]
@@ -224,6 +236,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const { consumerId } = args;
       try {
         const result = await deleteConsumer(consumerId);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (e) {
+        return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
+      }
+    }
+
+    case 'generate_impact_report': {
+      const { contractVersionId } = args;
+      try {
+        const result = await generateImpactReport(contractVersionId);
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
         return { content: [{ type: 'text', text: 'Error: ' + e.message }] };
