@@ -2,14 +2,15 @@
   "name": "api-sentinel-backend",
   "version": "1.0.0",
   "type": "module",
-    "main": "backend/src/server.js",
+  "main": "Backend/src/server.js",
   "scripts": {
-    "dev": "nodemon backend/src/server.js",
-    "start": "node backend/src/server.js",
+    "dev": "nodemon Backend/src/server.js",
+    "start": "node Backend/src/server.js",
     "prisma:migrate": "npx prisma migrate dev --name init",
     "prisma:seed": "node prisma/seed.js"
   },
   "dependencies": {
+    "@apidevtools/swagger-parser": "^13.1.0",
     "@neon/config": "^1.14.8",
     "@neon/env": "^2.1.11",
     "@prisma/client": "^6.19.3",
@@ -18,7 +19,9 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "helmet": "^8.0.0",
+    "js-yaml": "^5.5.0",
     "morgan": "^1.10.0",
+    "multer": "^2.5.0",
     "node-cron": "^3.0.3"
   },
   "devDependencies": {
