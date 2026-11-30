@@ -15,11 +15,11 @@ import prisma from './prisma.js';
 async function compareVersions(contractId, fromVersion, toVersion) {
   const [from, to] = await Promise.all([
     prisma.contractVersion.findUnique({
-      where: { contractId_version: { contractId, version: toVersion } },
+      where: { contractId_version: { contractId, version: fromVersion } },
       select: { definition: true, version: true }
     }),
     prisma.contractVersion.findUnique({
-      where: { contractId_version: { contractId, version: fromVersion } },
+      where: { contractId_version: { contractId, version: toVersion } },
       select: { definition: true, version: true }
     })
   ]);
@@ -39,18 +39,18 @@ function analyzeChanges(fromSpec, toSpec) {
   const fromPaths = extractEndpoints(fromSpec);
   const toPaths = extractEndpoints(toSpec);
 
-  for (const [path, toMethod] of Object.entries(toPaths)) {
-    const fromMethod = fromPaths[path];
-    if (!fromMethod) {
+  for (const [path, fromMethod] of Object.entries(fromPaths)) {
+    const toMethod = toPaths[path];
+    if (!toMethod) {
       changes.push({ type: 'ENDPOINT_REMOVED', path, method: null });
       continue;
     }
-    for (const [method, toOperation] of Object.entries(toMethod)) {
-      if (!fromMethod[method]) {
+    for (const [method, fromOperation] of Object.entries(fromMethod)) {
+      if (!toMethod[method]) {
         changes.push({ type: 'METHOD_REMOVED', path, method });
         continue;
       }
-      const fromOperation = fromMethod[method];
+      const toOperation = toMethod[method];
 
       // Compare response schema
       if (fromOperation.responses?.['200']?.content?.['application/json']?.schema) {

@@ -19,13 +19,49 @@ async function uploadSpecification(req, res) {
       return res.status(404).json({ error: 'API Service not found' });
     }
 
-    // Parse and validate
-    const apiSpec = await parseSpecification(file.path);
+    // Parse and validate using original filename for extension detection
+    const apiSpec = await parseSpecification(file.path, file.originalname);
+    const versionNumber = apiSpec.info?.version || '1.0.0';
 
-    // Clean up uploaded file
-    await fs.unlink(file.path).catch(() => {});
+    // Reuse existing contract with same apiServiceId + name so versions stay grouped
+    const existingContract = await prisma.apiContract.findFirst({
+      where: { apiServiceId, name },
+      include: { versions: true },
+    });
 
-    // Save to DB
+    if (existingContract) {
+      const duplicateVersion = existingContract.versions.find(
+        (v) => v.version === versionNumber
+      );
+      if (duplicateVersion) {
+        return res.status(409).json({
+          error: `Version ${versionNumber} already exists for contract "${name}"`,
+        });
+      }
+
+      await prisma.contractVersion.updateMany({
+        where: { contractId: existingContract.id },
+        data: { isCurrent: false },
+      });
+
+      await prisma.contractVersion.create({
+        data: {
+          contractId: existingContract.id,
+          version: versionNumber,
+          definition: apiSpec,
+          isCurrent: true,
+        },
+      });
+
+      const updated = await prisma.apiContract.findUnique({
+        where: { id: existingContract.id },
+        include: { versions: { orderBy: { createdAt: 'desc' } } },
+      });
+
+      return res.status(201).json(updated);
+    }
+
+    // Create new contract + initial version
     const contract = await prisma.apiContract.create({
       data: {
         apiServiceId,
@@ -33,20 +69,20 @@ async function uploadSpecification(req, res) {
         format: format || 'OPENAPI',
         versions: {
           create: {
-            version: apiSpec.info.version,
+            version: versionNumber,
             definition: apiSpec,
-            isCurrent: true
-          }
-        }
+            isCurrent: true,
+          },
+        },
       },
-      include: { versions: true }
+      include: { versions: true },
     });
 
     res.status(201).json(contract);
   } catch (error) {
-    // Clean up on error
-    if (file) await fs.unlink(file.path).catch(() => {});
     res.status(400).json({ error: error.message });
+  } finally {
+    await fs.unlink(file.path).catch(() => {});
   }
 }
 
@@ -58,7 +94,7 @@ async function listSpecifications(req, res) {
     const contracts = await prisma.apiContract.findMany({
       where,
       include: { versions: true },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
     });
 
     res.json(contracts);
@@ -72,7 +108,7 @@ async function getSpecification(req, res) {
     const { id } = req.params;
     const contract = await prisma.apiContract.findUnique({
       where: { id },
-      include: { versions: true }
+      include: { versions: true },
     });
 
     if (!contract) return res.status(404).json({ error: 'Contract not found' });
@@ -86,7 +122,7 @@ async function getVersion(req, res) {
   try {
     const { contractId, version } = req.params;
     const contractVersion = await prisma.contractVersion.findUnique({
-      where: { contractId_version: { contractId, version } }
+      where: { contractId_version: { contractId, version } },
     });
 
     if (!contractVersion) return res.status(404).json({ error: 'Version not found' });
@@ -100,5 +136,5 @@ export {
   uploadSpecification,
   listSpecifications,
   getSpecification,
-  getVersion
+  getVersion,
 };
