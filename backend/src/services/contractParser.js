@@ -3,12 +3,10 @@ import * as yaml from 'js-yaml';
 import { promises as fs } from 'fs';
 import path from 'path';
 
-/**
- * Parses an OpenAPI specification (JSON or YAML).
- */
-async function parseSpecification(filePath) {
+// Parse and validate an OpenAPI specification (JSON or YAML)
+async function parseSpecification(filePath, originalName = '') {
   try {
-    const ext = path.extname(filePath).toLowerCase();
+    const ext = path.extname(originalName || filePath).toLowerCase();
     const content = await fs.readFile(filePath, 'utf8');
 
     let parsedContent;

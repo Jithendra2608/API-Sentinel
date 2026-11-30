@@ -14,8 +14,9 @@ async function getAffectedConsumers(contractVersionId, breakingChangeType) {
     include: {
       contract: {
         include: {
-          apiService: true,
-          endpoints: true
+          apiService: {
+            include: { endpoints: true }
+          }
         }
       },
       changesTo: true
@@ -25,7 +26,8 @@ async function getAffectedConsumers(contractVersionId, breakingChangeType) {
   if (!version) return [];
 
   const affectedConsumers = [];
-  const endpointIds = version.contract.endpoints.map(e => e.id);
+  const endpointIds = version.contract.apiService.endpoints.map(e => e.id);
+  if (endpointIds.length === 0) return [];
 
   // Map consumer dependencies to endpoints
   const dependencies = await prisma.dependencyEndpoint.findMany({
@@ -33,6 +35,7 @@ async function getAffectedConsumers(contractVersionId, breakingChangeType) {
       endpointId: { in: endpointIds }
     },
     include: {
+      endpoint: true,
       dependency: {
         include: {
           consumer: true,

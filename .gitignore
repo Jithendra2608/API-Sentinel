@@ -9,3 +9,7 @@ dist/
 *.dump
 *.sql.gz
 .neon
+.claude
+.devin
+.agents
+.cursor

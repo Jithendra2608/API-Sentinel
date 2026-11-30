@@ -12,12 +12,15 @@ async function parseSpecification(fileOrObj, isPath = false) {
       const content = await fs.readFile(fileOrObj, 'utf8');
 
       if (ext === '.yaml' || ext === '.yml') {
-        parsedContent = yaml.load(content);
+        const load = yaml.load || yaml.default?.load;
+        parsedContent = load(content);
       } else {
         parsedContent = JSON.parse(content);
       }
+    } else {
+      parsedContent = fileOrObj;
+    }
 
-    // Validate using SwaggerParser
     const api = await SwaggerParser.validate(parsedContent);
     return api;
   } catch (error) {
