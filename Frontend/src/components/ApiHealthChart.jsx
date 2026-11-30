@@ -27,7 +27,7 @@ function ApiHealthChart({ services, latestChecks }) {
 
   const pieData = [
     { name: 'Healthy', value: successCount, color: '#10b981' },
-    { name: 'Failed', value: failureCount, color: '#f43f5e' },
+    { name: 'Failed', value: failureCount, color: '#ef4444' },
     { name: 'Timeout', value: timeoutCount, color: '#f59e0b' },
   ].filter((d) => d.value > 0)
 
@@ -40,32 +40,34 @@ function ApiHealthChart({ services, latestChecks }) {
   const hasData = checkEntries.length > 0
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {/* Health Distribution */}
-      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/70 p-6">
-        <h3 className="text-base font-semibold text-white">API Health Distribution</h3>
-        <p className="mt-0.5 text-sm text-slate-400">
-          Latest check status across registered endpoints
-        </p>
+      <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-neutral-950">API Health Distribution</h3>
+            <p className="text-xs text-neutral-500">Latest status across monitored endpoints</p>
+          </div>
+        </div>
 
         {!hasData ? (
-          <div className="mt-6 flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 text-center">
-            <Activity size={28} className="text-slate-600" />
-            <p className="mt-3 text-sm font-medium text-slate-400">No health checks run yet</p>
-            <p className="mt-1 max-w-xs text-xs text-slate-500">
-              Click &ldquo;Run Check&rdquo; on any registered API service to see live health metrics.
+          <div className="mt-4 flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-neutral-50 text-center">
+            <Activity size={24} className="text-neutral-400" />
+            <p className="mt-2 text-sm font-medium text-neutral-700">No health checks run yet</p>
+            <p className="mt-0.5 max-w-xs text-xs text-neutral-500">
+              Click &ldquo;Run Check&rdquo; on any endpoint to see live health metrics.
             </p>
           </div>
         ) : (
-          <div className="mt-4 h-64 w-full">
+          <div className="mt-3 h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={pieData}
                   cx="50%"
                   cy="50%"
-                  innerRadius={58}
-                  outerRadius={90}
+                  innerRadius={50}
+                  outerRadius={78}
                   paddingAngle={4}
                   dataKey="value"
                   nameKey="name"
@@ -76,14 +78,14 @@ function ApiHealthChart({ services, latestChecks }) {
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#1e293b',
+                    backgroundColor: '#ffffff',
+                    borderColor: '#e5e5e5',
                     borderRadius: '0.75rem',
-                    color: '#f8fafc',
+                    color: '#0a0a0a',
                     fontSize: '12px',
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: '12px', color: '#94a3b8' }} />
+                <Legend wrapperStyle={{ fontSize: '12px', color: '#525252' }} />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -91,58 +93,60 @@ function ApiHealthChart({ services, latestChecks }) {
       </div>
 
       {/* Response Time Bar Chart */}
-      <div className="rounded-2xl border border-slate-800/80 bg-slate-900/70 p-6">
-        <h3 className="text-base font-semibold text-white">Response Latency (ms)</h3>
-        <p className="mt-0.5 text-sm text-slate-400">
-          Measured round-trip time from the latest check
-        </p>
+      <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-neutral-950">Response Latency (ms)</h3>
+            <p className="text-xs text-neutral-500">Round-trip time from latest check</p>
+          </div>
+        </div>
 
         {!hasData ? (
-          <div className="mt-6 flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/40 text-center">
-            <Activity size={28} className="text-slate-600" />
-            <p className="mt-3 text-sm font-medium text-slate-400">Waiting for latency data</p>
-            <p className="mt-1 max-w-xs text-xs text-slate-500">
-              Trigger a health check to compare response times across your services.
+          <div className="mt-4 flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-neutral-50 text-center">
+            <Activity size={24} className="text-neutral-400" />
+            <p className="mt-2 text-sm font-medium text-neutral-700">Waiting for latency data</p>
+            <p className="mt-0.5 max-w-xs text-xs text-neutral-500">
+              Trigger a check to compare response times across your services.
             </p>
           </div>
         ) : (
-          <div className="mt-4 h-64 w-full">
+          <div className="mt-3 h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={latencyData} margin={{ top: 10, right: 10, left: -15, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" vertical={false} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  axisLine={{ stroke: '#1e293b' }}
+                  tick={{ fill: '#525252', fontSize: 11 }}
+                  axisLine={{ stroke: '#e5e5e5' }}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
+                  tick={{ fill: '#525252', fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                   unit="ms"
                 />
                 <Tooltip
-                  cursor={{ fill: 'rgba(148, 163, 184, 0.06)' }}
+                  cursor={{ fill: 'rgba(10, 10, 10, 0.04)' }}
                   contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#1e293b',
+                    backgroundColor: '#ffffff',
+                    borderColor: '#e5e5e5',
                     borderRadius: '0.75rem',
-                    color: '#f8fafc',
+                    color: '#0a0a0a',
                     fontSize: '12px',
                   }}
                   formatter={(value) => [`${value} ms`, 'Response Time']}
                 />
-                <Bar dataKey="latency" radius={[6, 6, 0, 0]} maxBarSize={44}>
+                <Bar dataKey="latency" radius={[6, 6, 0, 0]} maxBarSize={40}>
                   {latencyData.map((entry, idx) => (
                     <Cell
                       key={`${entry.name}-${idx}`}
                       fill={
                         entry.status === 'SUCCESS'
-                          ? '#06b6d4'
+                          ? '#0a0a0a'
                           : entry.status === 'TIMEOUT'
                           ? '#f59e0b'
-                          : '#f43f5e'
+                          : '#ef4444'
                       }
                     />
                   ))}

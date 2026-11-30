@@ -17,7 +17,7 @@ const MENU_ITEMS = [
   { id: 'dashboard', name: 'Dashboard', icon: LayoutDashboard, section: 'core' },
   { id: 'projects', name: 'Projects', icon: FolderKanban, section: 'core' },
   { id: 'services', name: 'API Services', icon: Server, section: 'core' },
-  { id: 'incidents', name: 'Incidents', icon: AlertTriangle, section: 'roadmap', badge: 'Soon' },
+  { id: 'incidents', name: 'Incidents', icon: AlertTriangle, section: 'core' },
   { id: 'comparison', name: 'Contract Diff', icon: GitCompareArrows, section: 'roadmap', badge: 'Soon' },
   { id: 'dependencies', name: 'Dependencies', icon: Network, section: 'roadmap', badge: 'Soon' },
 ]
@@ -28,6 +28,7 @@ function DashboardLayout({
   projects,
   selectedProjectId,
   onSelectProject,
+  openIncidentCount,
   backendStatus,
   onRefresh,
   isRefreshing,
@@ -39,28 +40,28 @@ function DashboardLayout({
 
   const renderNav = (isMobile = false) => (
     <div className="flex h-full flex-col">
-      <div className="mb-8 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-500/15 ring-1 ring-cyan-500/30">
-            <ShieldCheck size={20} className="text-cyan-400" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-neutral-950 text-white">
+            <ShieldCheck size={20} />
           </div>
           <div>
-            <h1 className="text-base font-bold tracking-tight text-white">API Sentinel</h1>
-            <p className="text-[11px] text-slate-500">Health &amp; Contract Monitor</p>
+            <h1 className="text-base font-bold tracking-tight text-neutral-950">API Sentinel</h1>
+            <p className="text-[11px] text-neutral-500">Health &amp; Contract Monitor</p>
           </div>
         </div>
         {isMobile && (
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"
           >
             <X size={18} />
           </button>
         )}
       </div>
 
-      <p className="mb-2.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+      <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
         Monitoring
       </p>
       <nav className="space-y-1">
@@ -75,22 +76,33 @@ function DashboardLayout({
                 onTabChange(item.id)
                 if (isMobile) setMobileOpen(false)
               }}
-              className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
+              className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2 text-left text-sm font-medium transition ${
                 isActive
-                  ? 'bg-cyan-500/10 text-cyan-400 ring-1 ring-cyan-500/20'
-                  : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-100'
+                  ? 'bg-neutral-950 text-white shadow-xs'
+                  : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950'
               }`}
             >
               <span className="flex items-center gap-3">
-                <Icon size={18} />
+                <Icon size={17} />
                 {item.name}
               </span>
+              {item.id === 'incidents' && openIncidentCount > 0 && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    isActive
+                      ? 'bg-white text-neutral-950'
+                      : 'bg-rose-100 text-rose-700'
+                  }`}
+                >
+                  {openIncidentCount}
+                </span>
+              )}
             </button>
           )
         })}
       </nav>
 
-      <p className="mb-2.5 mt-7 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+      <p className="mb-2 mt-6 px-3 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
         Planned Modules
       </p>
       <nav className="space-y-1">
@@ -105,18 +117,24 @@ function DashboardLayout({
                 onTabChange(item.id)
                 if (isMobile) setMobileOpen(false)
               }}
-              className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
+              className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2 text-left text-sm font-medium transition ${
                 isActive
-                  ? 'bg-slate-800 text-slate-200'
-                  : 'text-slate-500 hover:bg-slate-800/50 hover:text-slate-300'
+                  ? 'bg-neutral-900 text-white'
+                  : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950'
               }`}
             >
               <span className="flex items-center gap-3">
-                <Icon size={18} />
+                <Icon size={17} />
                 {item.name}
               </span>
               {item.badge && (
-                <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                    isActive
+                      ? 'bg-neutral-800 text-neutral-200'
+                      : 'bg-neutral-100 text-neutral-500'
+                  }`}
+                >
                   {item.badge}
                 </span>
               )}
@@ -126,25 +144,25 @@ function DashboardLayout({
       </nav>
 
       <div className="mt-auto pt-6">
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/70 p-3.5">
+        <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Backend API</span>
+            <span className="text-xs font-medium text-neutral-500">Backend API</span>
             <span
               className={`inline-flex items-center gap-1.5 text-xs font-medium ${
                 backendStatus === 'online'
-                  ? 'text-emerald-400'
+                  ? 'text-emerald-700'
                   : backendStatus === 'checking'
-                  ? 'text-amber-400'
-                  : 'text-rose-400'
+                  ? 'text-amber-700'
+                  : 'text-rose-700'
               }`}
             >
               <span
                 className={`h-2 w-2 rounded-full ${
                   backendStatus === 'online'
-                    ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
+                    ? 'bg-emerald-500'
                     : backendStatus === 'checking'
-                    ? 'animate-pulse bg-amber-400'
-                    : 'bg-rose-400'
+                    ? 'animate-pulse bg-amber-500'
+                    : 'bg-rose-500'
                 }`}
               />
               {backendStatus === 'online'
@@ -154,7 +172,7 @@ function DashboardLayout({
                 : 'Offline'}
             </span>
           </div>
-          <p className="mt-1 truncate text-[11px] text-slate-500">
+          <p className="mt-1 truncate text-[11px] text-neutral-400">
             {backendStatus === 'online'
               ? 'Express + Prisma ready'
               : 'Start backend on port 3000'}
@@ -165,20 +183,20 @@ function DashboardLayout({
   )
 
   return (
-    <div className="flex min-h-screen bg-slate-950 text-slate-100">
+    <div className="flex min-h-screen bg-neutral-50 text-neutral-950">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-800/80 bg-slate-950/90 p-5 lg:block">
+      <aside className="hidden w-60 shrink-0 border-r border-neutral-200 bg-white p-4 lg:block">
         {renderNav(false)}
       </aside>
 
       {/* Mobile Sidebar Drawer */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 flex bg-slate-950/80 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 flex bg-black/40 backdrop-blur-xs lg:hidden"
           onClick={() => setMobileOpen(false)}
         >
           <aside
-            className="w-64 border-r border-slate-800 bg-slate-950 p-5"
+            className="w-60 border-r border-neutral-200 bg-white p-4"
             onClick={(e) => e.stopPropagation()}
           >
             {renderNav(true)}
@@ -189,19 +207,22 @@ function DashboardLayout({
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-950/85 px-4 py-3.5 backdrop-blur-md sm:px-8">
+        <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 bg-white/90 px-4 py-3 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg border border-slate-800 p-2 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
+              className="rounded-lg border border-neutral-200 p-2 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 lg:hidden"
               aria-label="Open menu"
             >
               <Menu size={18} />
             </button>
 
             <div className="flex items-center gap-2">
-              <label htmlFor="project-selector" className="hidden text-xs font-medium text-slate-400 sm:inline">
+              <label
+                htmlFor="project-selector"
+                className="hidden text-xs font-medium text-neutral-500 sm:inline"
+              >
                 Project:
               </label>
               <select
@@ -209,7 +230,7 @@ function DashboardLayout({
                 value={selectedProjectId}
                 onChange={(e) => onSelectProject(e.target.value)}
                 disabled={projects.length === 0}
-                className="max-w-[210px] rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-sm font-medium text-slate-100 outline-none transition focus:border-cyan-500 disabled:opacity-50"
+                className="max-w-[210px] rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm font-medium text-neutral-950 outline-none transition focus:border-neutral-950 disabled:opacity-50"
               >
                 {projects.length === 0 ? (
                   <option value="">No projects yet</option>
@@ -224,12 +245,12 @@ function DashboardLayout({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onRefresh}
               disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:bg-slate-800 hover:text-white disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 hover:text-neutral-950 disabled:opacity-50"
               title="Refresh data"
             >
               <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
@@ -239,7 +260,7 @@ function DashboardLayout({
             <button
               type="button"
               onClick={onOpenNewProject}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-900 transition hover:bg-neutral-100"
             >
               <Plus size={14} />
               <span>Project</span>
@@ -249,7 +270,7 @@ function DashboardLayout({
               type="button"
               onClick={onOpenNewService}
               disabled={!selectedProjectId}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-950 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus size={14} />
               <span>Register API</span>
@@ -257,7 +278,7 @@ function DashboardLayout({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8">{children}</main>
+        <main className="flex-1 p-4 sm:p-6">{children}</main>
       </div>
     </div>
   )

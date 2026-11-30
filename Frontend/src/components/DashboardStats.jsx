@@ -2,48 +2,48 @@ import {
   FolderKanban,
   Server,
   CheckCircle2,
-  XCircle,
+  AlertTriangle,
 } from 'lucide-react'
 
-function DashboardStats({ projectCount, serviceCount, latestChecks }) {
+function DashboardStats({ projectCount, serviceCount, latestChecks, openIncidentCount }) {
   const checkValues = Object.values(latestChecks || {})
   const healthyCount = checkValues.filter((c) => c.status === 'SUCCESS').length
-  const failedCount = checkValues.filter(
-    (c) => c.status === 'FAILURE' || c.status === 'TIMEOUT'
-  ).length
 
   const stats = [
     {
       title: 'Total Projects',
       value: projectCount,
-      subtitle: 'Organized workspaces',
+      subtitle: 'Active workspaces',
       icon: FolderKanban,
-      color: 'text-cyan-400',
-      bg: 'bg-cyan-500/10 ring-1 ring-cyan-500/20',
+      color: 'text-neutral-950',
+      bg: 'bg-neutral-100 border border-neutral-200',
     },
     {
       title: 'Registered APIs',
       value: serviceCount,
       subtitle: 'In selected project',
       icon: Server,
-      color: 'text-blue-400',
-      bg: 'bg-blue-500/10 ring-1 ring-blue-500/20',
+      color: 'text-neutral-950',
+      bg: 'bg-neutral-100 border border-neutral-200',
     },
     {
       title: 'Healthy APIs',
       value: healthyCount,
-      subtitle: checkValues.length ? 'Latest check passed' : 'Run a check to measure',
+      subtitle: checkValues.length ? 'Latest check passed' : 'No checks run yet',
       icon: CheckCircle2,
-      color: 'text-emerald-400',
-      bg: 'bg-emerald-500/10 ring-1 ring-emerald-500/20',
+      color: 'text-emerald-700',
+      bg: 'bg-emerald-50 border border-emerald-200',
     },
     {
-      title: 'Failing / Timeout',
-      value: failedCount,
-      subtitle: checkValues.length ? 'Needs attention' : 'No failures recorded',
-      icon: XCircle,
-      color: 'text-rose-400',
-      bg: 'bg-rose-500/10 ring-1 ring-rose-500/20',
+      title: 'Open Incidents',
+      value: openIncidentCount,
+      subtitle: openIncidentCount > 0 ? 'Requires attention' : 'All systems nominal',
+      icon: AlertTriangle,
+      color: openIncidentCount > 0 ? 'text-rose-700' : 'text-neutral-700',
+      bg:
+        openIncidentCount > 0
+          ? 'bg-rose-50 border border-rose-200'
+          : 'bg-neutral-100 border border-neutral-200',
     },
   ]
 
@@ -54,18 +54,18 @@ function DashboardStats({ projectCount, serviceCount, latestChecks }) {
         return (
           <div
             key={stat.title}
-            className="rounded-2xl border border-slate-800/80 bg-slate-900/70 p-5 transition hover:border-slate-700/80"
+            className="rounded-2xl border border-neutral-200 bg-white p-4 transition hover:border-neutral-300"
           >
             <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-400">{stat.title}</p>
-              <div className={`rounded-xl p-2.5 ${stat.bg}`}>
-                <Icon size={18} className={stat.color} />
+              <p className="text-xs font-medium text-neutral-500">{stat.title}</p>
+              <div className={`rounded-lg p-2 ${stat.bg}`}>
+                <Icon size={16} className={stat.color} />
               </div>
             </div>
-            <h3 className="mt-3 text-3xl font-bold tracking-tight text-white">
+            <h3 className="mt-2 text-2xl font-bold tracking-tight text-neutral-950">
               {stat.value}
             </h3>
-            <p className="mt-1 text-xs text-slate-500">{stat.subtitle}</p>
+            <p className="mt-0.5 text-xs text-neutral-400">{stat.subtitle}</p>
           </div>
         )
       })}

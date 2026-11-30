@@ -2,11 +2,11 @@
 
 @layer base {
   body {
-    @apply bg-slate-950 text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200;
+    @apply bg-neutral-50 text-neutral-950 antialiased selection:bg-neutral-900 selection:text-white;
   }
 }
 
-/* Subtle custom scrollbar for dark theme */
+/* Subtle custom scrollbar for light theme */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -17,10 +17,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #d4d4d4;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #a3a3a3;
 }
